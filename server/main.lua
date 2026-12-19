@@ -26,7 +26,7 @@ local function GiveWeapon(source, weaponHash, opts)
     if not weaponHash or not WeaponData[weaponHash] then return end
 
     opts = opts or {}
-    local ammo, attachments in opts
+    local ammo, attachments = opts.ammo, opts.attachments
     if not ammo or ammo >= 255 then ammo = 255 end
     if not attachments then attachments = {} end
 
@@ -65,10 +65,9 @@ local function PurchaseWeapon(source, weaponHash)
         return false
     end
 
-    local currentMoney = core.economy.getMoney(src, shopWallet(src) --[[@as string]])
-    if not currentMoney then return false end
-
-    if currentMoney < weaponInfo.price then
+    local wallet = shopWallet(src)
+    if not wallet or weaponInfo.price < 0 then return false end
+    if not core.economy.removeMoney(src, wallet, weaponInfo.price) then
         lib.notify(src, {
             title = lib.locale('weapon_shop.title'),
             description = lib.locale('weapon_shop.not_enough_money'),
@@ -77,7 +76,6 @@ local function PurchaseWeapon(source, weaponHash)
         return false
     end
 
-    core.economy.removeMoney(src, shopWallet(src) --[[@as string]], weaponInfo.price)
     GiveWeapon(src, weaponHash)
     lib.notify(src, {
         title = lib.locale('weapon_shop.title'),
@@ -102,7 +100,9 @@ local function UpdateWeaponAttachments(source, weaponHash, attachments)
 
     ---@type table<string, table<string, boolean>>
     local ownedAttachments = weaponEntry.ownedAttachments or {}
+    local slots = Config.WeaponAttachments[weaponHash]
     for attachmentType, attachmentHash in pairs(attachments) do
+        if not slots or not slots[attachmentType] or math.type(attachmentHash) ~= 'integer' then return false end
         if attachmentHash ~= -1 then
             local owned = ownedAttachments[attachmentType]
             if not owned or not owned[tostring(attachmentHash)] then
@@ -153,8 +153,9 @@ local function PurchaseAttachment(source, weaponHash, attachmentType, attachment
     end
     if not price then return false end
 
-    local currentMoney = core.economy.getMoney(src, shopWallet(src) --[[@as string]])
-    if not currentMoney or currentMoney < price then
+    local wallet = shopWallet(src)
+    if not wallet or price < 0 then return false end
+    if not core.economy.removeMoney(src, wallet, price) then
         lib.notify(src, {
             title = lib.locale('weapon_attachments.notify_title'),
             description = lib.locale('weapon_attachments.not_enough_money'),
@@ -162,8 +163,6 @@ local function PurchaseAttachment(source, weaponHash, attachmentType, attachment
         })
         return false
     end
-
-    core.economy.removeMoney(src, shopWallet(src) --[[@as string]], price)
 
     if not playerWeapons[weaponHash].attachments then
         playerWeapons[weaponHash].attachments = {}
@@ -242,7 +241,7 @@ lib.addCommand('giveweapon', {
     restricted = true,
 }, function(_, args)
     ---@cast args {target: integer, weapon: string}
-    local target, weapon in args
+    local target, weapon = args.target, args.weapon
     if not target or not weapon then return end
 
     GiveWeapon(target, weapon)
